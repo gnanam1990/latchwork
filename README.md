@@ -39,6 +39,52 @@ The reusable runtime contract is implemented and tested independently of the cur
 | Model ready | Requests run in a dedicated browser worker and validated decisions may stage a proposal |
 | Unsupported or failed | The failure is shown honestly; deterministic planning remains available |
 
+## Offline generative UI (OpenUI)
+
+The agent panel is generated UI that works with no internet. After you ask a question, the browser-local Llama 3.2 1B model picks and orders the panel's components as [OpenUI Lang](https://www.openui.com) programs, and `@openuidev/react-lang`'s `<Renderer>` draws them. Once the model is cached, all of this runs in the browser, including in airplane mode.
+
+### What OpenUI does here
+
+- The panel has six components: `LockedConstraints`, `RiskSummary`, `ProposalDiff`, `LaneBoard`, `ModelStatus` and `ApplyGate`.
+- For each question the model writes one to three one-line programs, such as `root = ProposalDiff(0)` or `root = RiskSummary("detail")`. A risk question and a "find a safer plan" question get different panels.
+- Arguments are integers or enum values only. The model writes no free text, no figures and no actions.
+- Every figure comes from the existing planning code (`calculateMetrics`, `stageSaferPlan`, `describeConflicts`). Components look figures up from the workspace by id or index.
+
+### How the output is constrained
+
+1. **Grammar.** WebLLM 0.2.84 supports `response_format: { type: 'grammar', grammar }`. It compiles the EBNF with xgrammar 0.1.27 and masks every token outside it. For each request, `lib/openui-grammar.ts` builds a grammar that allows only one to three lines copied from the list that the current facts allow. Generation is capped at `max_tokens: 60`.
+2. **Validation.** `lib/openui-local.ts` checks every line against the allowed list and OpenUI's own `createParser` with the component schemas. Queries, mutations, unknown components and unknown ids are all rejected.
+3. **Fallback.** If the model is missing, fails, or writes anything invalid, a code-built panel renders instead. It carries a visible "Fixed panel" badge that gives the reason. A model panel carries "Composed by the local model". The panel is re-validated on every render, so a stale program never outlives its facts. For example, a staged diff disappears once you apply the plan.
+
+`lib/openui-xgrammar.test.ts` loads the same xgrammar build that WebLLM bundles and proves the grammar compiles, accepts allowed panels and rejects anything else. No GPU is needed.
+
+### Guardrails
+
+- The model never applies, unlocks or changes anything. The panel library defines no actions. `ApplyGate` only moves keyboard focus to your own **Apply proposed plan** button.
+- Whenever a proposal is staged, you see the move before you apply it. If the model's panel has no diff, Latchwork pins one, labelled "Pinned by Latchwork · staged change".
+- Panel composition receives the workspace read-only and returns program text only. A test asserts that the workspace is unchanged.
+- `lib/private-renderer.ts` sets OpenUI's devtools flag before the renderer loads, so the development inspector never mounts and no extra script is fetched.
+- OpenUI's runtime telemetry is opt-in and never runs in a browser. Its install-time ping is skipped when `DO_NOT_TRACK=1` is set, which CI sets.
+
+### Run it offline
+
+```bash
+DO_NOT_TRACK=1 npm install
+npm run dev
+```
+
+1. Open the app in a WebGPU browser (recent Chrome or Edge) and click **Load Llama-3.2-1B-Instruct** once. The first download is about 0.66 GB; later loads come from the browser cache.
+2. Turn on airplane mode or disconnect the network.
+3. Ask "Find a safer plan without moving locked work", then "Explain the current risks". The panel changes per question. Nothing changes until you press Apply.
+
+### Limits
+
+- A WebGPU browser is needed for the model. Without WebGPU, or before the model is loaded, you get the fixed panel and the deterministic Safe planner.
+- A 1B model sometimes picks a less useful panel. It always stays inside the grammar and the validator.
+- Each question makes two local model calls: one action decision and one panel choice (up to 60 tokens). That adds latency on slow GPUs.
+- The grammar is proven against xgrammar in tests, and the fixed panel was checked in a browser. The full live path with the downloaded model has not been recorded in this repository yet.
+- "Explain the tradeoffs" is still a placeholder button.
+
 ## WebMCP tools
 
 | Tool | Purpose | Agent can apply final changes? |
@@ -53,7 +99,7 @@ The model receives only the current scenario snapshot needed for its decision. N
 
 ## Local development
 
-Requirements: Node.js 22.13 or newer.
+Requirements: Node.js 22.19 or newer.
 
 ```bash
 npm install

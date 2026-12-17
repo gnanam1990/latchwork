@@ -28,5 +28,8 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+        env:
+          # Skip the OpenUI lang-core install-time telemetry ping.
+          DO_NOT_TRACK: '1'
       - name: Run merge gate
         run: npm run verify

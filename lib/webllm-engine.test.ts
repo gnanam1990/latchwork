@@ -210,3 +210,36 @@ describe('WebLLM storage policy', () => {
     expect(workers[1]?.terminate).toHaveBeenCalledOnce();
   });
 });
+
+describe('WebLLM OpenUI completion', () => {
+  it('constrains panel output with the grammar response format and a sixty-token budget', async () => {
+    installModelLoadEnvironment();
+    const engine = createReadyEngine();
+    engine.chat.completions.create.mockResolvedValue({
+      choices: [{ message: { content: 'root = ModelStatus()' } }],
+    });
+    webLlmMocks.createEngine.mockResolvedValue(engine);
+
+    const model = await createBrowserLocalModel(vi.fn());
+    const grammar = 'root ::= line\nline ::= "root = ModelStatus()"';
+
+    await expect(model.completeOpenUi?.('Pick a panel', grammar)).resolves.toBe('root = ModelStatus()');
+    expect(engine.chat.completions.create).toHaveBeenCalledWith({
+      messages: [{ role: 'user', content: 'Pick a panel' }],
+      temperature: 0,
+      max_tokens: 60,
+      response_format: { type: 'grammar', grammar },
+    });
+  });
+
+  it('rejects an empty panel answer', async () => {
+    installModelLoadEnvironment();
+    const engine = createReadyEngine();
+    engine.chat.completions.create.mockResolvedValue({ choices: [{ message: { content: '  ' } }] });
+    webLlmMocks.createEngine.mockResolvedValue(engine);
+
+    const model = await createBrowserLocalModel(vi.fn());
+
+    await expect(model.completeOpenUi?.('Pick a panel', 'root ::= "x"')).rejects.toThrow(/empty/i);
+  });
+});
