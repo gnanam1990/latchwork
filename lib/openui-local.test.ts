@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { applyStagedProposal, initialWorkspace, stageSaferPlan } from './planning';
 import { buildPanelFacts } from './openui-spec';
+import { allowedPanelLines } from './openui-grammar';
 import {
   composeLocalPanel,
   fallbackPanel,
@@ -60,6 +61,23 @@ describe('parsePanelPrograms', () => {
 
     expect(parsePanelPrograms('root = ProposalDiff(0)', facts).ok).toBe(false);
     expect(parsePanelPrograms('root = ApplyGate()', facts).ok).toBe(false);
+  });
+});
+
+describe('allowed lines and the parser agree', () => {
+  it('lets every allowed line pass the validator, even with odd ids and many moves', () => {
+    const facts = {
+      ...stagedFacts,
+      constraintIds: ['launch', 'q4_budget', 'Review2', 'sign-off'],
+      proposalMoves: 12,
+    };
+    const lines = allowedPanelLines(facts);
+
+    for (const line of lines) expect(parsePanelPrograms(line, facts)).toEqual({ ok: true, lines: [line] });
+    expect(lines).toContain('root = LockedConstraints("sign-off")');
+    expect(lines.some((line) => line.includes('q4_budget'))).toBe(false);
+    expect(lines).toContain('root = ProposalDiff(9)');
+    expect(lines).not.toContain('root = ProposalDiff(10)');
   });
 });
 

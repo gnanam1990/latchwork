@@ -60,7 +60,7 @@ function RiskSummaryView({ depth }: { depth: 'brief' | 'detail' }) {
       <h3>{`${metrics.conflicts} conflicts · ${metrics.tightHandoffs} tight handoffs`}</h3>
       {depth === 'detail' && (
         <ul className="oui-list">
-          {details.map((detail) => <li key={detail}>{detail}</li>)}
+          {details.map((detail, index) => <li key={`${index}-${detail}`}>{detail}</li>)}
           <li>Every locked constraint is preserved.</li>
         </ul>
       )}
@@ -181,8 +181,8 @@ export function OpenUiPanel({ panel, host }: { panel: LocalPanel; host: PanelHos
             ? 'Composed by the local model · OpenUI'
             : `Fixed panel · ${panel.reason ?? 'code-built'}`}
         </span>
-        {panel.lines.map((line) => (
-          <Renderer key={line} library={panelLibrary} response={line} isStreaming={false} />
+        {panel.lines.map((line, index) => (
+          <Renderer key={`${index}-${line}`} library={panelLibrary} response={line} isStreaming={false} />
         ))}
       </section>
     </HostContext.Provider>

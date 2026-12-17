@@ -1,5 +1,5 @@
 import type { PanelFacts } from './openui-spec';
-import { RISK_DEPTHS } from './openui-spec';
+import { lockedConstraintsProps, proposalDiffProps, RISK_DEPTHS } from './openui-spec';
 
 /** At most three one-line programs per answer. */
 export const OPENUI_MAX_LINES = 3;
@@ -12,16 +12,20 @@ const line = (name: string, arg?: string | number) =>
 
 /** Every one-line program the current facts allow. Ids come from existing data only. */
 export function allowedPanelLines(facts: PanelFacts): string[] {
+  // Offer only arguments the component schemas accept, so the grammar never allows a
+  // line that validation would then reject.
+  const constraintIds = facts.constraintIds.filter((focus) => lockedConstraintsProps.safeParse({ focus }).success);
+  const moves = Array.from({ length: facts.proposalMoves }, (_, move) => move)
+    .filter((move) => proposalDiffProps.safeParse({ move }).success);
   const lines = [
     ...RISK_DEPTHS.map((depth) => line('RiskSummary', depth)),
     line('LockedConstraints', 'all'),
-    ...facts.constraintIds.map((id) => line('LockedConstraints', id)),
+    ...constraintIds.map((id) => line('LockedConstraints', id)),
     ...facts.lanes.map((lane) => line('LaneBoard', lane)),
     line('ModelStatus'),
   ];
   if (facts.proposalMoves > 0) {
-    for (let move = 0; move < facts.proposalMoves; move += 1) lines.push(line('ProposalDiff', move));
-    lines.push(line('ApplyGate'));
+    lines.push(...moves.map((move) => line('ProposalDiff', move)), line('ApplyGate'));
   }
   return lines;
 }

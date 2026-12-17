@@ -185,11 +185,16 @@ export default function Home() {
         return;
       }
       commitWorkspace(acceptedWorkspace);
+      const composeRevision = workspaceRevisionRef.current;
       setModelDetail('Arranging the panel locally…');
       // The model only picks panel components here. It receives the staged workspace
       // read-only and returns program text that is validated before it renders.
       const composed = await composeLocalPanel(model, acceptedWorkspace, 'ready', agentRequest);
-      setPanel(composed);
+      if (!mountedRef.current) return;
+      // A panel chosen for an older plan is never shown as the model's, even if its lines still fit.
+      setPanel(composeRevision === workspaceRevisionRef.current
+        ? composed
+        : { mode: 'fixed', lines: [], reason: 'Plan changed while the model was thinking' });
       setLastDecision(`${result.decision.action} · ${formatDuration(performance.now() - startedAt)}`);
       setModelStatus('ready');
       setModelDetail(`Ready · ${result.decision.rationale}`);
