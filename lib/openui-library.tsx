@@ -173,6 +173,11 @@ export const panelLibrary = createLibrary({
 });
 
 export function OpenUiPanel({ panel, host }: { panel: LocalPanel; host: PanelHost }) {
+  // The person who presses Apply must always see what Apply commits. When a proposal is
+  // staged and the chosen panel has no diff, Latchwork pins one itself, outside the
+  // model's choice and labelled as such.
+  const pinDiff = Boolean(host.workspace.proposal?.moves.length)
+    && !panel.lines.some((line) => line.startsWith('root = ProposalDiff('));
   return (
     <HostContext.Provider value={host}>
       <section className="openui-panel" aria-label="Agent panel" aria-live="polite">
@@ -184,6 +189,14 @@ export function OpenUiPanel({ panel, host }: { panel: LocalPanel; host: PanelHos
         {panel.lines.map((line, index) => (
           <Renderer key={`${index}-${line}`} library={panelLibrary} response={line} isStreaming={false} />
         ))}
+        {pinDiff && (
+          <>
+            <span className="oui-badge">Pinned by Latchwork · staged change</span>
+            {host.workspace.proposal?.moves.map((planned, move) => (
+              <ProposalDiffView key={`${move}-${planned.stepId}`} move={move} />
+            ))}
+          </>
+        )}
       </section>
     </HostContext.Provider>
   );

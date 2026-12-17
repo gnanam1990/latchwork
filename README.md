@@ -61,6 +61,7 @@ The agent panel is generated UI that works with no internet. After you ask a que
 ### Guardrails
 
 - The model never applies, unlocks or changes anything. The panel library defines no actions. `ApplyGate` only moves keyboard focus to your own **Apply proposed plan** button.
+- Whenever a proposal is staged, you see the move before you apply it. If the model's panel has no diff, Latchwork pins one, labelled "Pinned by Latchwork · staged change".
 - Panel composition receives the workspace read-only and returns program text only. A test asserts that the workspace is unchanged.
 - `lib/private-renderer.ts` sets OpenUI's devtools flag before the renderer loads, so the development inspector never mounts and no extra script is fetched.
 - OpenUI's runtime telemetry is opt-in and never runs in a browser. Its install-time ping is skipped when `DO_NOT_TRACK=1` is set, which CI sets.
@@ -98,7 +99,7 @@ The model receives only the current scenario snapshot needed for its decision. N
 
 ## Local development
 
-Requirements: Node.js 22.13 or newer.
+Requirements: Node.js 22.19 or newer.
 
 ```bash
 npm install

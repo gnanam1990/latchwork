@@ -62,6 +62,19 @@ describe('OpenUiPanel', () => {
     expect(html).toContain('Nothing changes until you press Apply yourself.');
   });
 
+  it('pins the staged diff above the apply button even when the model chose no diff', () => {
+    const html = render(['root = ModelStatus()'], staged);
+
+    expect(html).toContain('Pinned by Latchwork · staged change');
+    expect(html).toContain('Verify dependency graph');
+    expect(html).toContain('2 → 0 tight handoffs');
+  });
+
+  it('does not pin a second diff when the panel already shows it, or when nothing is staged', () => {
+    expect(render(['root = ProposalDiff(0)'], staged)).not.toContain('Pinned by Latchwork');
+    expect(render(['root = ModelStatus()'], initialWorkspace)).not.toContain('Pinned by Latchwork');
+  });
+
   it('labels a fixed panel honestly', () => {
     const html = render(['root = RiskSummary("brief")'], initialWorkspace, 'fixed');
 
