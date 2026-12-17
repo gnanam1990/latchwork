@@ -11,6 +11,8 @@ export interface LocalAgentDecision {
 
 export interface LocalTextModel {
   complete(prompt: string): Promise<string>;
+  /** Grammar-constrained completion for the OpenUI panel. Returns program text only. */
+  completeOpenUi?(prompt: string, grammar: string): Promise<string>;
   dispose?(): void | Promise<void>;
 }
 

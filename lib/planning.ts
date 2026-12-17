@@ -84,6 +84,12 @@ export function calculateMetrics(steps: PlanStep[]): PlanMetrics {
   };
 }
 
+export function describeConflicts(steps: PlanStep[]): string[] {
+  return calculateMetrics(steps).tightHandoffs > 0
+    ? ['Dependency verification currently follows WebMCP integration.']
+    : [];
+}
+
 export function stageSaferPlan(state: WorkspaceState): WorkspaceState {
   if (calculateMetrics(state.steps).tightHandoffs === 0) {
     return { ...state, proposal: null };

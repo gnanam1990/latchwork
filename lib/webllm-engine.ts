@@ -1,5 +1,6 @@
 import type { LocalTextModel } from './local-agent';
 import { getLocalAgentDecisionSchema } from './local-agent';
+import { OPENUI_MAX_TOKENS } from './openui-grammar';
 
 export const DEFAULT_LOCAL_MODEL = 'Llama-3.2-1B-Instruct-q4f16_1-MLC';
 export const LOCAL_MODEL_CACHE_BACKEND = 'indexeddb' as const;
@@ -107,6 +108,20 @@ export async function createBrowserLocalModel(
       const content = response.choices[0]?.message.content;
       if (typeof content !== 'string' || !content.trim()) {
         throw new Error('Local model returned an empty decision.');
+      }
+      return content;
+    },
+    async completeOpenUi(prompt: string, grammar: string): Promise<string> {
+      // WebLLM 0.2.84 compiles this EBNF with xgrammar and masks every token outside it.
+      const response = await engine.chat.completions.create({
+        messages: [{ role: 'user', content: prompt }],
+        temperature: 0,
+        max_tokens: OPENUI_MAX_TOKENS,
+        response_format: { type: 'grammar', grammar },
+      });
+      const content = response.choices[0]?.message.content;
+      if (typeof content !== 'string' || !content.trim()) {
+        throw new Error('Local model returned an empty panel.');
       }
       return content;
     },

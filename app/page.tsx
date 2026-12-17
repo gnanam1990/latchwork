@@ -4,11 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   applyStagedProposal,
   calculateMetrics,
+  describeConflicts,
   initialWorkspace,
   stageSaferPlan,
   type LaneId,
   type WorkspaceState,
 } from '../lib/planning';
+import { OpenUiPanel } from '../lib/openui-library';
+import { composeLocalPanel, revalidatePanel, type LocalPanel } from '../lib/openui-local';
+import { buildPanelFacts } from '../lib/openui-spec';
 import {
   acceptLocalAgentResult,
   runLocalAgent,
@@ -47,8 +51,9 @@ export default function Home() {
   const [modelProgress, setModelProgress] = useState(0);
   const [modelDetail, setModelDetail] = useState('Checking WebGPU support…');
   const [agentRequest, setAgentRequest] = useState('Find a safer plan without moving locked work.');
-  const [agentRationale, setAgentRationale] = useState('Load the local model, then ask it to inspect this plan.');
+  const [panel, setPanel] = useState<LocalPanel | null>(null);
   const [lastDecision, setLastDecision] = useState<string | null>(null);
+  const applyButtonRef = useRef<HTMLButtonElement | null>(null);
   const workspaceRef = useRef(workspace);
   const workspaceRevisionRef = useRef(0);
   const modelRef = useRef<LocalTextModel | null>(null);
@@ -103,9 +108,7 @@ export default function Home() {
       return {
         conflicts: current.conflicts,
         tightHandoffs: current.tightHandoffs,
-        details: current.tightHandoffs > 0
-          ? ['Dependency verification currently follows WebMCP integration.']
-          : [],
+        details: describeConflicts(workspaceRef.current.steps),
       };
     },
     stageSaferPlan: () => {
@@ -117,7 +120,7 @@ export default function Home() {
 
   const stageProposal = () => {
     commitWorkspace(stageSaferPlan(workspaceRef.current));
-    setAgentRationale('The deterministic safety planner found the dependency handoff and staged one reviewable change.');
+    setPanel({ mode: 'fixed', lines: [], reason: 'Safe planner · no model used' });
   };
   const applyProposal = () => commitWorkspace(applyStagedProposal(workspaceRef.current));
 
@@ -178,22 +181,30 @@ export default function Home() {
         setLastDecision(`discarded · ${formatDuration(performance.now() - startedAt)}`);
         setModelStatus('ready');
         setModelDetail('Decision discarded · workspace changed while the model was thinking');
-        setAgentRationale('The workspace changed before that decision finished. Run it again against the latest plan.');
+        setPanel({ mode: 'fixed', lines: [], reason: 'Plan changed while the model was thinking' });
         return;
       }
       commitWorkspace(acceptedWorkspace);
-      setAgentRationale(result.decision.rationale);
+      setModelDetail('Arranging the panel locally…');
+      // The model only picks panel components here. It receives the staged workspace
+      // read-only and returns program text that is validated before it renders.
+      const composed = await composeLocalPanel(model, acceptedWorkspace, 'ready', agentRequest);
+      setPanel(composed);
       setLastDecision(`${result.decision.action} · ${formatDuration(performance.now() - startedAt)}`);
       setModelStatus('ready');
-      setModelDetail('Ready · last decision validated');
+      setModelDetail(`Ready · ${result.decision.rationale}`);
     } catch (error) {
       setLastDecision(`rejected · ${formatDuration(performance.now() - startedAt)}`);
+      setPanel({ mode: 'fixed', lines: [], reason: 'Local decision rejected' });
       setModelStatus('ready');
       setModelDetail(error instanceof Error
         ? `Decision rejected · ${error.message}`
         : 'Decision rejected · local output could not be validated.');
     }
   };
+
+  // Re-checked on every render, so a program never outlives the facts it points to.
+  const shownPanel = revalidatePanel(panel, buildPanelFacts(workspace, modelStatus));
 
   const modelStatusLabel = modelStatus === 'ready' || modelStatus === 'thinking'
     ? 'Local model ready'
@@ -342,29 +353,19 @@ export default function Home() {
             </button>
           </div>
 
-          <div className="agent-message">
-            <span className="message-label">{workspace.proposal ? 'Proposal 01' : 'Ready to inspect'}</span>
-            <h3>{workspace.proposal ? 'A safer path is staged for your review.' : 'Your locked decisions remain untouched.'}</h3>
-            <p>{agentRationale}</p>
-          </div>
-
-          <div className="change-preview">
-            <span className="change-kicker">{workspace.proposal
-              ? `${workspace.proposal.moves.length} staged change${workspace.proposal.moves.length === 1 ? '' : 's'}`
-              : 'No pending changes'}</span>
-            {workspace.proposal ? (
-              <>
-                <div className="change-row"><i className="move-up">↑</i><p><strong>Verify dependency graph</strong><br /><span>Move before integration</span></p></div>
-                <div className="change-row"><i className="time-save">−</i><p><strong>Expected impact</strong><br /><span>Remove 2 tight handoffs</span></p></div>
-              </>
-            ) : (
-              <div className="change-row"><i className="time-save">✓</i><p><strong>Constraints preserved</strong><br /><span>Plan is ready to continue</span></p></div>
-            )}
-          </div>
+          <OpenUiPanel
+            panel={shownPanel}
+            host={{
+              workspace,
+              modelStatus,
+              modelDetail,
+              focusApply: () => applyButtonRef.current?.focus(),
+            }}
+          />
 
           <div className="approval-footer">
             <div className="approval-box">
-              <button className="approve-button" type="button" onClick={applyProposal} disabled={!workspace.proposal}>Apply proposed plan <span>→</span></button>
+              <button ref={applyButtonRef} className="approve-button" type="button" onClick={applyProposal} disabled={!workspace.proposal}>Apply proposed plan <span>→</span></button>
               <button className="explain-button" type="button">Explain the tradeoffs</button>
             </div>
             <p className="approval-note"><span>●</span> Nothing changes until you approve.</p>
