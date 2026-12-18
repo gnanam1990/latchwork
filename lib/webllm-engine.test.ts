@@ -223,9 +223,16 @@ describe('WebLLM OpenUI completion', () => {
     const model = await createBrowserLocalModel(vi.fn());
     const grammar = 'root ::= line\nline ::= "root = ModelStatus()"';
 
-    await expect(model.completeOpenUi?.('Pick a panel', grammar)).resolves.toBe('root = ModelStatus()');
+    const messages = [
+      { role: 'system' as const, content: 'Pick a panel' },
+      { role: 'user' as const, content: 'Is the model here?' },
+      { role: 'assistant' as const, content: 'root = ModelStatus()' },
+      { role: 'user' as const, content: 'Where does it run?' },
+    ];
+
+    await expect(model.completeOpenUi?.(messages, grammar)).resolves.toBe('root = ModelStatus()');
     expect(engine.chat.completions.create).toHaveBeenCalledWith({
-      messages: [{ role: 'user', content: 'Pick a panel' }],
+      messages,
       temperature: 0,
       max_tokens: 60,
       response_format: { type: 'grammar', grammar },
@@ -240,6 +247,7 @@ describe('WebLLM OpenUI completion', () => {
 
     const model = await createBrowserLocalModel(vi.fn());
 
-    await expect(model.completeOpenUi?.('Pick a panel', 'root ::= "x"')).rejects.toThrow(/empty/i);
+    await expect(model.completeOpenUi?.([{ role: 'user', content: 'Pick a panel' }], 'root ::= "x"'))
+      .rejects.toThrow(/empty/i);
   });
 });

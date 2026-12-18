@@ -52,7 +52,7 @@ The agent panel is generated UI that works with no internet. After you ask a que
 
 ### How the output is constrained
 
-1. **Grammar.** WebLLM 0.2.84 supports `response_format: { type: 'grammar', grammar }`. It compiles the EBNF with xgrammar 0.1.27 and masks every token outside it. For each request, `lib/openui-grammar.ts` builds a grammar that allows only one to three lines copied from the list that the current facts allow. Generation is capped at `max_tokens: 60`.
+1. **Grammar.** WebLLM 0.2.84 supports `response_format: { type: 'grammar', grammar }`. It compiles the EBNF with xgrammar 0.1.27 and masks every token outside it. For each request, `lib/openui-grammar.ts` builds a grammar that allows only one to three lines copied from the list that the current facts allow. The prompt is a short chat: the facts and allowed lines, a few example question-and-answer turns that use only lines allowed right now, then the question. Generation is capped at `max_tokens: 60`.
 2. **Validation.** `lib/openui-local.ts` checks every line against the allowed list and OpenUI's own `createParser` with the component schemas. Queries, mutations, unknown components and unknown ids are all rejected.
 3. **Fallback.** If the model is missing, fails, or writes anything invalid, a code-built panel renders instead. It carries a visible "Fixed panel" badge that gives the reason. A model panel carries "Composed by the local model". The panel is re-validated on every render, so a stale program never outlives its facts. For example, a staged diff disappears once you apply the plan.
 
@@ -82,7 +82,7 @@ npm run dev
 - A WebGPU browser is needed for the model. Without WebGPU, or before the model is loaded, you get the fixed panel and the deterministic Safe planner.
 - A 1B model sometimes picks a less useful panel. It always stays inside the grammar and the validator.
 - Each question makes two local model calls: one action decision and one panel choice (up to 60 tokens). That adds latency on slow GPUs.
-- The grammar is proven against xgrammar in tests, and the fixed panel was checked in a browser. The full live path with the downloaded model has not been recorded in this repository yet.
+- The full live path was recorded once, on one GPU and one browser: all 32 test questions produced a valid program with no fallback, and 22 of 32 panels fit the question. See [the live 1B proof](docs/live-1b-openui-proof.md).
 - "Explain the tradeoffs" is still a placeholder button.
 
 ## WebMCP tools
