@@ -9,10 +9,15 @@ export interface LocalAgentDecision {
   rationale: string;
 }
 
+export interface LocalChatMessage {
+  role: 'system' | 'user' | 'assistant';
+  content: string;
+}
+
 export interface LocalTextModel {
   complete(prompt: string): Promise<string>;
-  /** Grammar-constrained completion for the OpenUI panel. Returns program text only. */
-  completeOpenUi?(prompt: string, grammar: string): Promise<string>;
+  /** Grammar-constrained chat completion for the OpenUI panel. Returns program text only. */
+  completeOpenUi?(messages: LocalChatMessage[], grammar: string): Promise<string>;
   dispose?(): void | Promise<void>;
 }
 

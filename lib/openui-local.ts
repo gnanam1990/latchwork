@@ -11,7 +11,7 @@ import {
 import {
   allowedPanelLines,
   buildPanelGrammar,
-  buildPanelPrompt,
+  buildPanelMessages,
   OPENUI_MAX_LINES,
 } from './openui-grammar';
 
@@ -88,7 +88,7 @@ export async function composeLocalPanel(
   const lines = allowedPanelLines(facts);
   let raw: string;
   try {
-    raw = await model.completeOpenUi(buildPanelPrompt(question, facts, lines), buildPanelGrammar(lines));
+    raw = await model.completeOpenUi(buildPanelMessages(question, facts, lines), buildPanelGrammar(lines));
   } catch {
     return fixed(facts, 'Local model error');
   }

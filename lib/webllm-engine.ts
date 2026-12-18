@@ -1,4 +1,4 @@
-import type { LocalTextModel } from './local-agent';
+import type { LocalChatMessage, LocalTextModel } from './local-agent';
 import { getLocalAgentDecisionSchema } from './local-agent';
 import { OPENUI_MAX_TOKENS } from './openui-grammar';
 
@@ -111,10 +111,10 @@ export async function createBrowserLocalModel(
       }
       return content;
     },
-    async completeOpenUi(prompt: string, grammar: string): Promise<string> {
+    async completeOpenUi(messages: LocalChatMessage[], grammar: string): Promise<string> {
       // WebLLM 0.2.84 compiles this EBNF with xgrammar and masks every token outside it.
       const response = await engine.chat.completions.create({
-        messages: [{ role: 'user', content: prompt }],
+        messages,
         temperature: 0,
         max_tokens: OPENUI_MAX_TOKENS,
         response_format: { type: 'grammar', grammar },

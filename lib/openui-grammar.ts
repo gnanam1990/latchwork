@@ -1,3 +1,4 @@
+import type { LocalChatMessage } from './local-agent';
 import type { PanelFacts } from './openui-spec';
 import { lockedConstraintsProps, proposalDiffProps, RISK_DEPTHS } from './openui-spec';
 
@@ -45,39 +46,73 @@ export function buildPanelGrammar(lines: readonly string[]): string {
   ].join('\n');
 }
 
+// Plain words per line. The live 1B run showed that a shared "one lane" label made the
+// model fall back to a locked-decision line, so each lane says what it holds.
 const LINE_GUIDE: Array<[RegExp, string]> = [
-  [/^root = RiskSummary\("brief"\)$/, 'short count of conflicts and tight handoffs'],
-  [/^root = RiskSummary\("detail"\)$/, 'risks with the reason for each'],
-  [/^root = LockedConstraints\("all"\)$/, 'every locked decision'],
-  [/^root = LockedConstraints\(/, 'one locked decision'],
-  [/^root = LaneBoard\(/, 'the cards in one lane'],
-  [/^root = ModelStatus\(\)$/, 'where the model runs'],
-  [/^root = ProposalDiff\(/, 'one staged move with before and after'],
-  [/^root = ApplyGate\(\)$/, 'point to the human Apply button'],
+  [/^root = RiskSummary\("brief"\)$/, 'risk counts: conflicts and tight handoffs'],
+  [/^root = RiskSummary\("detail"\)$/, 'risks, bottlenecks, what could go wrong, with reasons'],
+  [/^root = LockedConstraints\("all"\)$/, 'every locked decision that cannot change'],
+  [/^root = LockedConstraints\("([a-z-]+)"\)$/, 'only the locked $1 decision'],
+  [/^root = LaneBoard\("now"\)$/, 'cards being worked on now'],
+  [/^root = LaneBoard\("next"\)$/, 'cards coming up next'],
+  [/^root = LaneBoard\("ready"\)$/, 'cards that are done and ready'],
+  [/^root = ModelStatus\(\)$/, 'whether the model runs offline on this device'],
+  [/^root = ProposalDiff\(/, 'the staged change, before and after'],
+  [/^root = ApplyGate\(\)$/, "point to the person's own Apply button"],
+];
+
+/**
+ * Few-shot turns. The 1B model follows example chat turns far better than rules or
+ * inline examples, which it copied in list order. An example is shown only when every
+ * line of its answer is allowed right now.
+ */
+const PANEL_EXAMPLES: ReadonlyArray<readonly [string, readonly string[]]> = [
+  ['Explain the current risks', ['root = RiskSummary("detail")', 'root = LockedConstraints("all")']],
+  ['What is in the next lane?', ['root = LaneBoard("next")']],
+  ['Is the model on this device?', ['root = ModelStatus()']],
+  ['Find a safer plan', ['root = ProposalDiff(0)', 'root = ApplyGate()']],
+  ['Which decisions are locked?', ['root = LockedConstraints("all")']],
 ];
 
 function describeLine(candidate: string): string {
-  return LINE_GUIDE.find(([pattern]) => pattern.test(candidate))?.[1] ?? 'panel';
+  for (const [pattern, description] of LINE_GUIDE) {
+    const match = candidate.match(pattern);
+    if (match) return description.replace('$1', match[1] ?? '');
+  }
+  return 'panel';
 }
 
-function untrusted(text: string): string {
-  return text.slice(0, MAX_QUESTION_CHARS).replace(/[<>]/g, ' ').trim();
+/**
+ * The question is the person's own text, sent as a plain user turn. An `<untrusted>`
+ * wrapper measurably confused the 1B model (2 of 3 demo questions got the wrong panel in
+ * the live run). Safety does not rest on the prompt: the grammar and the allowed-line
+ * validator limit any answer to panels that the facts already allow.
+ */
+function cleanQuestion(text: string): string {
+  return text.replace(/[<>]/g, ' ').trim().slice(0, MAX_QUESTION_CHARS);
 }
 
-export function buildPanelPrompt(question: string, facts: PanelFacts, lines: readonly string[]): string {
-  return [
-    'You arrange the Latchwork agent panel. Choose 1 to 3 lines from the allowed list, most useful first.',
-    'Copy each chosen line exactly, one per line. No other text.',
+export function buildPanelMessages(
+  question: string,
+  facts: PanelFacts,
+  lines: readonly string[],
+): LocalChatMessage[] {
+  const system = [
+    'You arrange the Latchwork agent panel. Reply with 1 to 3 lines copied exactly from the allowed list, most useful first. No other text.',
     'You cannot apply, unlock, move or change anything. The person applies plans with their own button.',
-    'Facts from the planner:',
-    `- conflicts: ${facts.conflicts}`,
-    `- tight handoffs: ${facts.tightHandoffs}`,
-    `- staged moves: ${facts.proposalMoves}`,
-    `- locked constraints: ${facts.constraintIds.join(', ')}`,
+    `Facts from the planner: ${facts.conflicts} conflicts, ${facts.tightHandoffs} tight handoffs, ${facts.proposalMoves} staged moves.`,
     'Allowed lines:',
     ...lines.map((candidate) => `${candidate}   # ${describeLine(candidate)}`),
-    'Example: "Explain the current risks" -> root = RiskSummary("detail") then root = LockedConstraints("all").',
-    'Example: a staged plan -> root = ProposalDiff(0) then root = ApplyGate().',
-    `Question: <untrusted>${untrusted(question)}</untrusted>`,
   ].join('\n');
+  const examples = PANEL_EXAMPLES
+    .filter(([, answer]) => answer.every((candidate) => lines.includes(candidate)))
+    .flatMap(([example, answer]): LocalChatMessage[] => [
+      { role: 'user', content: cleanQuestion(example) },
+      { role: 'assistant', content: answer.join('\n') },
+    ]);
+  return [
+    { role: 'system', content: system },
+    ...examples,
+    { role: 'user', content: cleanQuestion(question) },
+  ];
 }

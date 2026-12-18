@@ -8,14 +8,14 @@ import {
   parsePanelPrograms,
   revalidatePanel,
 } from './openui-local';
-import type { LocalTextModel } from './local-agent';
+import type { LocalChatMessage, LocalTextModel } from './local-agent';
 
 const staged = stageSaferPlan(initialWorkspace);
 const stagedFacts = buildPanelFacts(staged, 'ready');
 
 function modelReturning(raw: string) {
-  const completeOpenUi = vi.fn(async (prompt: string, grammar: string) => {
-    void prompt;
+  const completeOpenUi = vi.fn(async (messages: LocalChatMessage[], grammar: string) => {
+    void messages;
     void grammar;
     return raw;
   });
@@ -111,8 +111,9 @@ describe('composeLocalPanel', () => {
     const panel = await composeLocalPanel(model, staged, 'ready', 'Explain the current risks');
 
     expect(panel).toEqual({ mode: 'model', lines: ['root = RiskSummary("detail")'], reason: null });
-    const [prompt, grammar] = completeOpenUi.mock.calls[0]!;
-    expect(prompt).toContain('Explain the current risks');
+    const [messages, grammar] = completeOpenUi.mock.calls[0]!;
+    expect(messages[0]!.role).toBe('system');
+    expect(messages.at(-1)!.content).toContain('Explain the current risks');
     expect(grammar).toContain('root ::= line');
     expect(grammar).toContain('root = ApplyGate()');
   });
